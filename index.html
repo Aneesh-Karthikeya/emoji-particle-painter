@@ -1,0 +1,610 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Emoji Particle Painter</title>
+<style>
+  :root{
+    --bg:#0e0f1a;
+    --panel:rgba(20,22,38,.72);
+    --panel-brd:rgba(255,255,255,.10);
+    --text:#e8eaf6;
+    --muted:#9aa0c0;
+    --accent:#7c6cff;
+    --accent2:#ff6bd6;
+  }
+  body.light{
+    --bg:#f5f6fb;
+    --panel:rgba(255,255,255,.78);
+    --panel-brd:rgba(20,20,40,.10);
+    --text:#1a1c2e;
+    --muted:#6b7090;
+  }
+
+  *{box-sizing:border-box;}
+  html,body{height:100%;margin:0;}
+  body{
+    background:var(--bg);
+    color:var(--text);
+    font-family:"Segoe UI",system-ui,-apple-system,sans-serif;
+    overflow:hidden;
+    transition:background .35s ease,color .35s ease;
+    -webkit-tap-highlight-color:transparent;
+  }
+
+  #stage{position:fixed;inset:0;}
+  canvas{display:block;width:100%;height:100%;touch-action:none;cursor:crosshair;}
+
+  /* ---------- panel ---------- */
+  #panel{
+    position:fixed;left:16px;top:16px;width:284px;max-height:calc(100vh - 32px);
+    overflow-y:auto;overscroll-behavior:contain;
+    background:var(--panel);
+    border:1px solid var(--panel-brd);
+    border-radius:16px;
+    backdrop-filter:blur(18px) saturate(1.4);
+    -webkit-backdrop-filter:blur(18px) saturate(1.4);
+    box-shadow:0 18px 50px rgba(0,0,0,.32);
+    padding:14px;
+    z-index:10;
+    scrollbar-width:thin;
+  }
+  #panel.collapsed .body{display:none;}
+
+  .head{display:flex;align-items:center;gap:9px;}
+  .head h1{
+    font-size:14px;margin:0;font-weight:650;letter-spacing:.2px;flex:1;
+    background:linear-gradient(92deg,var(--accent),var(--accent2));
+    -webkit-background-clip:text;background-clip:text;color:transparent;
+  }
+  .head .dot{font-size:17px;line-height:1;}
+  #toggle{
+    background:none;border:1px solid var(--panel-brd);color:var(--muted);
+    border-radius:8px;width:26px;height:26px;cursor:pointer;font-size:13px;line-height:1;
+  }
+  #toggle:hover{color:var(--text);}
+
+  .body{margin-top:12px;}
+  .sec{font-size:10px;text-transform:uppercase;letter-spacing:.9px;color:var(--muted);margin:14px 0 7px;font-weight:700;}
+  .sec:first-child{margin-top:0;}
+
+  /* ---------- emoji palette ---------- */
+  #palette{display:grid;grid-template-columns:repeat(8,1fr);gap:4px;}
+  .em{
+    aspect-ratio:1;border:1px solid transparent;border-radius:8px;
+    background:rgba(128,128,160,.10);
+    font-size:16px;line-height:1;cursor:pointer;padding:0;
+    display:flex;align-items:center;justify-content:center;
+    transition:transform .12s ease,background .15s ease,border-color .15s ease;
+  }
+  .em:hover{transform:scale(1.15);}
+  .em.on{
+    background:linear-gradient(140deg,rgba(124,108,255,.42),rgba(255,107,214,.42));
+    border-color:rgba(255,255,255,.42);
+  }
+  #custom{
+    width:100%;margin-top:6px;padding:7px 9px;border-radius:9px;font-size:13px;
+    background:rgba(128,128,160,.12);border:1px solid var(--panel-brd);color:var(--text);
+    font-family:inherit;
+  }
+  #custom::placeholder{color:var(--muted);}
+  #custom:focus{outline:none;border-color:var(--accent);}
+
+  /* ---------- sliders ---------- */
+  .row{margin-bottom:9px;}
+  .row label{display:flex;justify-content:space-between;font-size:11px;color:var(--muted);margin-bottom:3px;}
+  .row label b{color:var(--text);font-weight:600;font-variant-numeric:tabular-nums;}
+  input[type=range]{
+    width:100%;height:4px;border-radius:3px;appearance:none;-webkit-appearance:none;
+    background:linear-gradient(90deg,var(--accent),var(--accent2));cursor:pointer;
+  }
+  input[type=range]::-webkit-slider-thumb{
+    appearance:none;-webkit-appearance:none;width:14px;height:14px;border-radius:50%;
+    background:#fff;box-shadow:0 1px 5px rgba(0,0,0,.45);cursor:pointer;
+  }
+  input[type=range]::-moz-range-thumb{
+    width:14px;height:14px;border:0;border-radius:50%;background:#fff;
+    box-shadow:0 1px 5px rgba(0,0,0,.45);cursor:pointer;
+  }
+
+  /* ---------- buttons ---------- */
+  .btns{display:grid;grid-template-columns:1fr 1fr;gap:6px;}
+  .btn{
+    padding:8px 6px;border-radius:9px;font-size:11.5px;font-weight:600;cursor:pointer;
+    background:rgba(128,128,160,.13);border:1px solid var(--panel-brd);color:var(--text);
+    font-family:inherit;transition:background .15s ease,transform .1s ease;
+  }
+  .btn:hover{background:rgba(128,128,160,.26);}
+  .btn:active{transform:scale(.96);}
+  .btn.on{background:linear-gradient(140deg,var(--accent),var(--accent2));border-color:transparent;color:#fff;}
+  .btn.wide{grid-column:1/-1;}
+
+  .foot{
+    margin-top:12px;padding-top:9px;border-top:1px solid var(--panel-brd);
+    font-size:10px;color:var(--muted);line-height:1.65;
+  }
+  .foot kbd{
+    background:rgba(128,128,160,.20);border-radius:4px;padding:1px 4px;
+    font-family:ui-monospace,Consolas,monospace;font-size:9.5px;
+  }
+
+  #hud{
+    position:fixed;right:16px;top:16px;z-index:10;
+    background:var(--panel);border:1px solid var(--panel-brd);
+    border-radius:11px;padding:7px 11px;
+    font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums;
+    backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);
+  }
+  #hud b{color:var(--text);}
+
+  #hint{
+    position:fixed;left:50%;bottom:34px;transform:translateX(-50%);
+    z-index:10;pointer-events:none;font-size:13px;color:var(--muted);
+    background:var(--panel);border:1px solid var(--panel-brd);
+    border-radius:999px;padding:9px 20px;
+    backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);
+    transition:opacity .6s ease;
+  }
+  #hint.gone{opacity:0;}
+
+  @media (max-width:640px){
+    #panel{left:8px;right:8px;top:8px;width:auto;max-height:52vh;}
+    #hud{top:auto;bottom:8px;right:8px;}
+    #hint{bottom:56px;font-size:12px;}
+  }
+</style>
+</head>
+<body>
+
+<div id="stage"><canvas id="cv"></canvas></div>
+
+<div id="panel">
+  <div class="head">
+    <span class="dot">🎨</span>
+    <h1>Emoji Particle Painter</h1>
+    <button id="toggle" title="Collapse panel">–</button>
+  </div>
+
+  <div class="body">
+    <div class="sec">Brush — click to mix</div>
+    <div id="palette"></div>
+    <input id="custom" placeholder="…or paste your own emoji" maxlength="40" autocomplete="off">
+
+    <div class="sec">Physics</div>
+    <div class="row"><label>Size <b id="vSize">38</b></label><input type="range" id="size" min="8" max="110" value="38"></div>
+    <div class="row"><label>Flow <b id="vFlow">3</b></label><input type="range" id="flow" min="1" max="14" value="3"></div>
+    <div class="row"><label>Gravity <b id="vGrav">0.45</b></label><input type="range" id="grav" min="-60" max="160" value="45"></div>
+    <div class="row"><label>Spread <b id="vSpread">2.6</b></label><input type="range" id="spread" min="0" max="120" value="26"></div>
+    <div class="row"><label>Spin <b id="vSpin">0.30</b></label><input type="range" id="spin" min="0" max="100" value="30"></div>
+    <div class="row"><label>Lifetime <b id="vLife">5.0s</b></label><input type="range" id="life" min="5" max="150" value="50"></div>
+    <div class="row" style="margin-bottom:0"><label>Trail fade <b id="vFade">14%</b></label><input type="range" id="fade" min="0" max="100" value="14"></div>
+
+    <div class="sec">Toggles</div>
+    <div class="btns">
+      <button class="btn on" id="bTrails">Trails</button>
+      <button class="btn on" id="bBounce">Bounce</button>
+      <button class="btn wide" id="bTheme">☾ Dark background</button>
+    </div>
+
+    <div class="sec">Actions</div>
+    <div class="btns">
+      <button class="btn" id="bShake">💥 Shake</button>
+      <button class="btn" id="bClear">🧹 Clear</button>
+      <button class="btn wide" id="bSave">💾 Save PNG</button>
+    </div>
+
+    <div class="foot">
+      <kbd>Space</kbd> shake &nbsp; <kbd>C</kbd> clear &nbsp; <kbd>S</kbd> save<br>
+      <kbd>T</kbd> trails &nbsp; <kbd>B</kbd> bounce &nbsp; <kbd>D</kbd> dark/light<br>
+      <kbd>H</kbd> hide panel &nbsp; <kbd>1</kbd>–<kbd>8</kbd> quick brush
+    </div>
+  </div>
+</div>
+
+<div id="hud"><b id="count">0</b> particles</div>
+<div id="hint">Drag anywhere to paint ✨</div>
+
+<script>
+(function(){
+'use strict';
+
+/* ============================================================
+   Setup
+   ============================================================ */
+const cv   = document.getElementById('cv');
+const ctx  = cv.getContext('2d');
+
+// Offscreen layer that accumulates trails. Kept in device pixels so the
+// main canvas can blit it 1:1 without resampling.
+const trail    = document.createElement('canvas');
+const trailCtx = trail.getContext('2d');
+
+let W = 0, H = 0, DPR = 1;
+
+function resize(){
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = cv.clientWidth;
+  H = cv.clientHeight;
+
+  // Preserve whatever has already been painted across the resize.
+  const keep = document.createElement('canvas');
+  keep.width  = trail.width  || 1;
+  keep.height = trail.height || 1;
+  if (trail.width) keep.getContext('2d').drawImage(trail, 0, 0);
+
+  cv.width  = trail.width  = Math.floor(W * DPR);
+  cv.height = trail.height = Math.floor(H * DPR);
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  trailCtx.setTransform(DPR, 0, 0, DPR, 0, 0);
+
+  if (keep.width > 1){
+    trailCtx.save();
+    trailCtx.setTransform(1, 0, 0, 1, 0, 0);
+    trailCtx.drawImage(keep, 0, 0);
+    trailCtx.restore();
+  }
+}
+window.addEventListener('resize', resize);
+
+/* ============================================================
+   Emoji sprite cache
+   Rendering text every frame is slow; each emoji gets rasterised
+   once into a small canvas, then blitted with drawImage.
+   ============================================================ */
+const SPRITE = 128;
+const spriteCache = new Map();
+
+function sprite(ch){
+  let s = spriteCache.get(ch);
+  if (s) return s;
+  s = document.createElement('canvas');
+  s.width = s.height = SPRITE;
+  const g = s.getContext('2d');
+  g.font = (SPRITE * 0.78) + 'px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText(ch, SPRITE / 2, SPRITE / 2 + SPRITE * 0.045);
+  spriteCache.set(ch, s);
+  return s;
+}
+
+/* ============================================================
+   State
+   ============================================================ */
+const DEFAULT_EMOJI = ['😀','❤️','⭐','🔥','🌸','💧','🦋','🌈','✨','🍄','🐙','⚡','🌙','🎈','🫧','🍕'];
+const brush = ['⭐','✨','🌸'];          // currently mixed emoji
+const parts = [];
+const MAX_PARTS = 1600;
+
+const opt = {
+  size: 38, flow: 3, grav: 0.45, spread: 2.6,
+  spin: 0.30, life: 5.0, fade: 0.14,
+  trails: true, bounce: true, dark: true
+};
+
+const BG = { dark: '#0e0f1a', light: '#f5f6fb' };
+
+/* ============================================================
+   Particles
+   ============================================================ */
+function spawn(x, y, vx, vy){
+  if (parts.length >= MAX_PARTS) parts.shift();
+  const ch = brush.length ? brush[(Math.random() * brush.length) | 0] : '✨';
+  const sz = opt.size * (0.62 + Math.random() * 0.76);
+  parts.push({
+    ch, x, y,
+    vx: vx + (Math.random() - 0.5) * opt.spread,
+    vy: vy + (Math.random() - 0.5) * opt.spread,
+    size: sz,
+    rot: Math.random() * Math.PI * 2,
+    spin: (Math.random() - 0.5) * opt.spin * 0.34,
+    life: opt.life * (0.72 + Math.random() * 0.56),
+    age: 0
+  });
+}
+
+function step(dt){
+  // Normalised to 60fps so the tuning constants stay intuitive.
+  const f    = Math.min(dt, 0.05) * 60;
+  const drag = Math.pow(0.988, f);
+
+  for (let i = parts.length - 1; i >= 0; i--){
+    const p = parts[i];
+
+    p.vy += opt.grav * f * 0.34;
+    p.vx *= drag;
+    p.vy *= drag;
+    p.x  += p.vx * f;
+    p.y  += p.vy * f;
+    p.rot += p.spin * f;
+    p.age += dt;
+
+    const r = p.size * 0.42;
+
+    if (opt.bounce){
+      if (p.y > H - r){ p.y = H - r; p.vy *= -0.52; p.vx *= 0.90; p.spin *= 0.82; }
+      if (p.y < r)    { p.y = r;     p.vy *= -0.52; }
+      if (p.x < r)    { p.x = r;     p.vx *= -0.58; }
+      if (p.x > W - r){ p.x = W - r; p.vx *= -0.58; }
+    }
+
+    const off = p.x < -260 || p.x > W + 260 || p.y > H + 320 || p.y < -420;
+    if (p.age >= p.life || off) parts.splice(i, 1);
+  }
+}
+
+// Alpha envelope: quick pop-in, long hold, soft fade-out.
+function alphaOf(p){
+  const t = p.age / p.life;
+  if (t < 0.06) return t / 0.06;
+  if (t > 0.72) return 1 - (t - 0.72) / 0.28;
+  return 1;
+}
+
+function drawParticle(g, p, alpha, scale){
+  const s = sprite(p.ch);
+  const d = p.size * (scale || 1);
+  g.save();
+  g.globalAlpha = alpha;
+  g.translate(p.x, p.y);
+  g.rotate(p.rot);
+  g.drawImage(s, -d / 2, -d / 2, d, d);
+  g.restore();
+}
+
+/* ============================================================
+   Render loop
+   ============================================================ */
+let last = performance.now();
+
+function frame(now){
+  const dt = Math.min((now - last) / 1000, 0.05);
+  last = now;
+
+  step(dt);
+
+  // Fade the trail layer toward transparent, independent of background.
+  if (opt.fade > 0 && trail.width){
+    trailCtx.save();
+    trailCtx.globalCompositeOperation = 'destination-out';
+    trailCtx.fillStyle = 'rgba(0,0,0,' + (opt.fade * 0.09 + 0.002) + ')';
+    trailCtx.fillRect(0, 0, W, H);
+    trailCtx.restore();
+  }
+
+  // Stamp faint copies of every live particle to build up the painting.
+  if (opt.trails){
+    for (const p of parts) drawParticle(trailCtx, p, alphaOf(p) * 0.13, 0.92);
+  }
+
+  ctx.fillStyle = opt.dark ? BG.dark : BG.light;
+  ctx.fillRect(0, 0, W, H);
+
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.drawImage(trail, 0, 0);
+  ctx.restore();
+
+  for (const p of parts) drawParticle(ctx, p, alphaOf(p), 1);
+
+  countEl.textContent = parts.length;
+  requestAnimationFrame(frame);
+}
+
+/* ============================================================
+   Pointer input
+   ============================================================ */
+let down = false, px = 0, py = 0, hinted = false;
+
+function pos(e){
+  const r = cv.getBoundingClientRect();
+  return { x: e.clientX - r.left, y: e.clientY - r.top };
+}
+
+function emit(x, y, dx, dy){
+  // Inherit a fraction of pointer velocity so flicks throw particles.
+  const ivx = Math.max(-22, Math.min(22, dx * 0.30));
+  const ivy = Math.max(-22, Math.min(22, dy * 0.30));
+  for (let i = 0; i < opt.flow; i++) spawn(x, y, ivx, ivy);
+}
+
+cv.addEventListener('pointerdown', e => {
+  down = true;
+  cv.setPointerCapture(e.pointerId);
+  const p = pos(e);
+  px = p.x; py = p.y;
+  emit(p.x, p.y, 0, 0);
+  if (!hinted){ hinted = true; hint.classList.add('gone'); }
+});
+
+cv.addEventListener('pointermove', e => {
+  if (!down) return;
+  const p  = pos(e);
+  const dx = p.x - px, dy = p.y - py;
+  const dist = Math.hypot(dx, dy);
+
+  // Interpolate along fast strokes so the line never breaks into dots.
+  const steps = Math.min(10, Math.max(1, Math.round(dist / 14)));
+  for (let i = 1; i <= steps; i++){
+    emit(px + dx * (i / steps), py + dy * (i / steps), dx / steps, dy / steps);
+  }
+  px = p.x; py = p.y;
+});
+
+const stop = e => { down = false; if (cv.hasPointerCapture(e.pointerId)) cv.releasePointerCapture(e.pointerId); };
+cv.addEventListener('pointerup', stop);
+cv.addEventListener('pointercancel', stop);
+
+/* ============================================================
+   UI wiring
+   ============================================================ */
+const $ = id => document.getElementById(id);
+const countEl = $('count'), hint = $('hint');
+
+// --- emoji palette ---
+const palette = $('palette');
+function renderPalette(){
+  palette.innerHTML = '';
+  DEFAULT_EMOJI.forEach(ch => {
+    const b = document.createElement('button');
+    b.className = 'em' + (brush.includes(ch) ? ' on' : '');
+    b.textContent = ch;
+    b.title = ch;
+    b.onclick = () => {
+      const i = brush.indexOf(ch);
+      if (i >= 0){ if (brush.length > 1) brush.splice(i, 1); }
+      else brush.push(ch);
+      renderPalette();
+    };
+    palette.appendChild(b);
+  });
+}
+renderPalette();
+
+$('custom').addEventListener('input', e => {
+  const v = e.target.value.trim();
+  if (!v) return;
+  // Split on grapheme clusters where supported so 👨‍👩‍👧 stays one emoji.
+  let chars;
+  if (typeof Intl !== 'undefined' && Intl.Segmenter){
+    chars = [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(v)].map(s => s.segment);
+  } else {
+    chars = [...v];
+  }
+  chars = chars.filter(c => c.trim());
+  if (!chars.length) return;
+  brush.length = 0;
+  brush.push(...chars.slice(0, 12));
+  renderPalette();
+});
+
+// --- sliders: [element id, readout id, state key, scale, formatter] ---
+const sliders = [
+  ['size',   'vSize',   'size',   1,     v => v],
+  ['flow',   'vFlow',   'flow',   1,     v => v],
+  ['grav',   'vGrav',   'grav',   0.01,  v => v.toFixed(2)],
+  ['spread', 'vSpread', 'spread', 0.1,   v => v.toFixed(1)],
+  ['spin',   'vSpin',   'spin',   0.01,  v => v.toFixed(2)],
+  ['life',   'vLife',   'life',   0.1,   v => v.toFixed(1) + 's'],
+  ['fade',   'vFade',   'fade',   0.01,  v => Math.round(v * 100) + '%']
+];
+
+sliders.forEach(([id, out, key, scale, fmt]) => {
+  const el = $(id), lbl = $(out);
+  const sync = () => {
+    const v = +el.value * scale;
+    opt[key] = v;
+    lbl.textContent = fmt(v);
+  };
+  el.addEventListener('input', sync);
+  sync();
+});
+
+// --- toggles ---
+function toggle(btn, key, on, off){
+  const el = $(btn);
+  const paint = () => {
+    el.classList.toggle('on', opt[key]);
+    if (on) el.textContent = opt[key] ? on : off;
+  };
+  el.onclick = () => {
+    opt[key] = !opt[key];
+    if (key === 'dark') document.body.classList.toggle('light', !opt.dark);
+    paint();
+  };
+  paint();
+  return el;
+}
+toggle('bTrails', 'trails');
+toggle('bBounce', 'bounce');
+toggle('bTheme',  'dark', '☾ Dark background', '☀ Light background');
+
+// --- actions ---
+function shake(){
+  for (const p of parts){
+    p.vx += (Math.random() - 0.5) * 26;
+    p.vy += (Math.random() - 0.5) * 26 - 6;
+    p.spin += (Math.random() - 0.5) * 0.5;
+  }
+}
+
+function clear(){
+  parts.length = 0;
+  trailCtx.save();
+  trailCtx.setTransform(1, 0, 0, 1, 0, 0);
+  trailCtx.clearRect(0, 0, trail.width, trail.height);
+  trailCtx.restore();
+}
+
+function save(){
+  const out = document.createElement('canvas');
+  out.width  = trail.width;
+  out.height = trail.height;
+  const g = out.getContext('2d');
+
+  g.fillStyle = opt.dark ? BG.dark : BG.light;
+  g.fillRect(0, 0, out.width, out.height);
+  g.drawImage(trail, 0, 0);
+
+  g.setTransform(DPR, 0, 0, DPR, 0, 0);
+  for (const p of parts) drawParticle(g, p, alphaOf(p), 1);
+
+  const a = document.createElement('a');
+  a.download = 'emoji-painting-' + Date.now() + '.png';
+  a.href = out.toDataURL('image/png');
+  a.click();
+}
+
+$('bShake').onclick = shake;
+$('bClear').onclick = clear;
+$('bSave').onclick  = save;
+
+const panel = $('panel');
+$('toggle').onclick = () => {
+  panel.classList.toggle('collapsed');
+  $('toggle').textContent = panel.classList.contains('collapsed') ? '+' : '–';
+};
+
+// --- keyboard ---
+const QUICK = ['⭐','🔥','❤️','✨','🌸','💧','🦋','🌈'];
+
+window.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT') return;   // don't steal typing in the custom field
+
+  const k = e.key.toLowerCase();
+  if (k === ' '){ e.preventDefault(); shake(); return; }
+  if (k === 'c') clear();
+  if (k === 's'){ e.preventDefault(); save(); }
+  if (k === 't') $('bTrails').click();
+  if (k === 'b') $('bBounce').click();
+  if (k === 'd') $('bTheme').click();
+  if (k === 'h') $('toggle').click();
+
+  const n = parseInt(e.key, 10);
+  if (n >= 1 && n <= 8){
+    brush.length = 0;
+    brush.push(QUICK[n - 1]);
+    renderPalette();
+  }
+});
+
+/* ============================================================
+   Go
+   ============================================================ */
+resize();
+requestAnimationFrame(frame);
+
+// A little welcome burst so the canvas is never blank on arrival.
+setTimeout(() => {
+  for (let i = 0; i < 26; i++){
+    spawn(W / 2 + (Math.random() - 0.5) * 300, H * 0.34, (Math.random() - 0.5) * 8, -Math.random() * 9 - 2);
+  }
+}, 380);
+
+setTimeout(() => { if (!hinted) hint.classList.add('gone'); }, 9000);
+
+})();
+</script>
+</body>
+</html>
